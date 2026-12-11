@@ -186,22 +186,52 @@ async function* readAWSStream(
   gatewayRequest: Params,
 ) {
   let buffer = new Uint8Array();
+  let expectedLength = 0;
   const streamState = {};
   while (true) {
     const { done, value } = await reader.read();
-    if (!done) {
-      buffer = concatenateUint8Arrays(buffer, value);
+    if (done) {
+      if (buffer.length) {
+        expectedLength = readUInt32BE(buffer, 0);
+        while (buffer.length >= expectedLength && buffer.length !== 0) {
+          const data = buffer.subarray(0, expectedLength);
+          buffer = buffer.subarray(expectedLength);
+          expectedLength = readUInt32BE(buffer, 0);
+          const payload = getPayloadFromAWSChunk(data);
+          if (transformFunction) {
+            const transformedChunk = transformFunction(
+              payload,
+              fallbackChunkId,
+              streamState,
+              strictOpenAiCompliance,
+              gatewayRequest,
+            );
+            if (Array.isArray(transformedChunk)) {
+              for (const item of transformedChunk) {
+                yield item;
+              }
+            } else {
+              yield transformedChunk;
+            }
+          } else {
+            yield data;
+          }
+        }
+      }
+      break;
     }
 
-    // A read can end anywhere, even inside a message's four-byte length
-    // prefix, so the length is read only once the buffer holds all of it.
-    while (buffer.length >= 4) {
-      const expectedLength = readUInt32BE(buffer, 0);
-      if (buffer.length < expectedLength) {
-        break;
-      }
+    if (expectedLength === 0) {
+      expectedLength = readUInt32BE(value, 0);
+    }
+
+    buffer = concatenateUint8Arrays(buffer, value);
+
+    while (buffer.length >= expectedLength && buffer.length !== 0) {
       const data = buffer.subarray(0, expectedLength);
       buffer = buffer.subarray(expectedLength);
+
+      expectedLength = readUInt32BE(buffer, 0);
       const payload = getPayloadFromAWSChunk(data);
 
       if (transformFunction) {
@@ -222,10 +252,6 @@ async function* readAWSStream(
       } else {
         yield data;
       }
-    }
-
-    if (done) {
-      break;
     }
   }
 }
