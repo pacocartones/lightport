@@ -195,7 +195,7 @@ async function* readAWSStream(
 
     // A read can end anywhere, even inside a message's four-byte length
     // prefix, so the length is read only once the buffer holds all of it.
-    while (buffer.length >= 4) {
+    while (buffer.length >= 1) {
       const expectedLength = readUInt32BE(buffer, 0);
       if (buffer.length < expectedLength) {
         break;
