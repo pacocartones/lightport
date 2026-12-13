@@ -124,12 +124,7 @@ function transformMessage(msg: any): Message | Message[] | null {
         break;
 
       case 'image':
-        if (block.source?.type === 'url') {
-          contentParts.push({
-            type: 'image_url',
-            image_url: { url: block.source.url },
-          });
-        } else if (block.source) {
+        if (block.source) {
           contentParts.push({
             type: 'image_url',
             image_url: {
